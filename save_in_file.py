@@ -3,8 +3,8 @@ Save Module
 """
 import shutil
 import time
+import os
 from os import makedirs
-from os import removedirs
 from os.path import exists
 from ftplib import FTP
 from tkinter import messagebox
@@ -15,11 +15,11 @@ class Connection(object):
     """
     Class used to establish a connection with the server
     """
-    def __init__(self, ip, port, user, password):
-        self.ip = ip
-        self.port = port
-        self.user_name = user
-        self.password = password
+    def __init__(self, ip=None, port=None, user=None, password=None):
+        self.ip = ip or os.getenv("FEP_FTP_HOST", "")
+        self.port = int(port or os.getenv("FEP_FTP_PORT", "21"))
+        self.user_name = user or os.getenv("FEP_FTP_USER", "")
+        self.password = password or os.getenv("FEP_FTP_PASSWORD", "")
         self.ftp = FTP()
         self.index = False  # Record connection status
 
@@ -30,6 +30,11 @@ class Connection(object):
         # If there is no connection now, proceed with the connection
         if not self.index:
             try:
+                if not all([self.ip, self.user_name, self.password]):
+                    raise ValueError(
+                        "FTP host, user, and password are required. "
+                        "Set FEP_FTP_HOST, FEP_FTP_USER, and FEP_FTP_PASSWORD or enter them in administrator mode."
+                    )
                 self.ftp.set_debuglevel(0)  # Do not output error messages
                 self.ftp.connect(host=self.ip, port=self.port)
                 # login
@@ -51,13 +56,13 @@ class Connection(object):
         try:
             # Display all files and save them to a list
             file_list = self.ftp.nlst()
-            file_list.remove('.')
-            file_list.remove('index.php')
-            file_list.remove('..')
+            for system_entry in ('.', 'index.php', '..'):
+                if system_entry in file_list:
+                    file_list.remove(system_entry)
             # Remove system files
             i = 0
             while i < len(file_list):
-                if file_list[i][-3:] != 'zip':
+                if file_list[i][-3:].lower() != 'zip':
                     file_list.remove(file_list[i])
                     i -= 1
                 i += 1
@@ -90,6 +95,7 @@ class Connection(object):
                         file.write(png_file.read())
 
                 # compressed file
+                zipname = None
                 zipname = turn_zip.compress_file(folder)
 
                 with open(zipname, 'rb') as file:
@@ -106,8 +112,8 @@ class Connection(object):
                     if exists(folder):
                         shutil.rmtree(folder)
 
-                    if exists(zipname):
-                        removedirs(zipname)
+                    if zipname and exists(zipname):
+                        os.remove(zipname)
                 except Exception as e:
                     print(e)
         except Exception as e:

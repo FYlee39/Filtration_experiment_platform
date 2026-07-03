@@ -9,11 +9,16 @@ def maximum_likelihood_estimation(x, y):
     """
     Calculate parameters using MLE
     """
+    if len(x) != len(y):
+        raise ValueError("x and y must contain the same number of observations.")
+    if len(x) < 2:
+        raise ValueError("At least two observations are required for linear fitting.")
+
     x_train = np.array(x).reshape((len(x), 1))
     mid = np.ones((len(x), 1))
     x_train = np.hstack((x_train, mid))
     y_train = np.array(y).reshape((len(y), 1))
-    theta = np.dot(np.dot(np.linalg.inv(np.dot(x_train.T, x_train)), x_train.T), y_train)
+    theta = np.linalg.lstsq(x_train, y_train, rcond=None)[0]
     # for test
     x_test = np.linspace(x_train[:, 0].min(), x_train[:, 0].max(), 100).reshape(100, 1)
     mid = np.ones((len(x_test), 1))

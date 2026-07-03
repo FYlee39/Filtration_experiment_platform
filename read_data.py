@@ -2,9 +2,37 @@
 Read the data module of the scale
 """
 import time
-import serial
 import re
 import multiprocessing
+
+try:
+    import serial
+except ImportError:
+    serial = None
+
+
+def parse_serial_mass(raw_data):
+    """
+    Parse signed mass output from the serial scale.
+
+    Expected examples include bytes such as b'+ 12.34' or strings such as
+    '-0.50'. Returns 0.0 when no signed decimal value is present.
+    """
+    if not raw_data:
+        return 0.0
+
+    if isinstance(raw_data, bytes):
+        text = raw_data.decode(errors="ignore")
+    else:
+        text = str(raw_data)
+
+    result = re.search(r'([+-])\s*(\d+(?:\.\d*)?|\.\d+)', text)
+    if not result:
+        return 0.0
+
+    sign, value = result.groups()
+    value = float(value)
+    return value if sign == '+' else -value
 
 
 class Read_Serial(multiprocessing.Process):
@@ -43,6 +71,8 @@ class Read_Serial(multiprocessing.Process):
             bps = self.bps  # BAUD
             timex = 5  # Maximum connection time
             try:
+                if serial is None:
+                    raise RuntimeError("pyserial is not installed. Install it with 'pip install pyserial'.")
                 self.ser = serial.Serial(self.dict['port_name'] if name == None else name, bps, timeout=timex, parity='N', stopbits=1)
             except Exception as e:
                 print('connect failed', e)
@@ -97,19 +127,7 @@ class Read_Serial(multiprocessing.Process):
         This method is used to process the obtained raw_ Data
         """
         try:
-            # If no data is read
-            if len(self.dict['raw_data']) == 0:
-                self.dict['data'] = 0
-                # Store 0
-                return
-            # Decoding data
-            data = bytes.decode(self.dict['raw_data'])
-            # Extracting symbols and numerical values using regular expressions
-            result = re.search(r'([+-])(\s{0,2}\d*\.\d*)', data)
-            result = result.group(1), float(result.group(2))
-            # Splicing
-            sign, mess_of_filtrate = result if result else (0, 0)
-            self.dict['data'] = float(mess_of_filtrate) if sign == '+' else -float(mess_of_filtrate)
+            self.dict['data'] = parse_serial_mass(self.dict['raw_data'])
 
         except Exception as e:
             print(e)
